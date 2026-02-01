@@ -9,50 +9,70 @@ Full Solana development lifecycle for AI agents: scaffold → build → test →
 
 ## Quick Start
 
-**Recommended: Use official Solana Foundation templates via `create-solana-dapp`:**
+Scaffold a full-stack dApp with `create-solana-dapp` (official Solana Foundation templates):
 
 ```bash
-# Interactive setup (picks template for you)
+# Interactive mode — pick a template
 npx create-solana-dapp@latest
 
-# Or specify a template directly:
+# Recommended: Next.js + Anchor program + @solana/kit
 npx create-solana-dapp@latest -t solana-foundation/templates/kit/nextjs-anchor
+
+# Frontend only (no on-chain program)
+npx create-solana-dapp@latest -t solana-foundation/templates/kit/nextjs
+
+# React SPA + Anchor
+npx create-solana-dapp@latest -t solana-foundation/templates/kit/react-vite-anchor
 ```
 
-**Official Templates (https://solana.com/developers/templates):**
-
-| Template | Stack | Use Case |
-|----------|-------|----------|
-| `kit/nextjs` | Next.js + @solana/kit | Frontend starter |
-| `kit/nextjs-anchor` | Next.js + Anchor vault | Full-stack with program |
-| `kit/react-vite` | React Vite + @solana/kit | Lightweight frontend |
-| `kit/react-vite-anchor` | React Vite + Anchor | Lightweight full-stack |
-| `mobile/kit-expo-minimal` | Expo + Solana Kit | Mobile app |
-| `community/drift-hello-world` | Next.js + Drift | DeFi/perps |
-| `community/merkle-airdrop` | Next.js + Merkle tree | Token distribution |
-| `community/zk-compression-airdrop` | Next.js + ZK Compression | Compressed airdrop |
-| `community/phantom-embedded-react` | Next.js + Phantom SDK | Embedded wallets |
-| `community/supabase-auth` | Supabase + Solana | Wallet authentication |
-| `community/x402-template` | Next.js + X402 | Payment protocol |
-| `pinocchio/pinocchio-counter` | Pinocchio | Native program (no Anchor) |
-
-> **Note:** `@solana/kit` is the modern SDK (recommended). `@solana/web3.js` is legacy but widely used. See references/web3js.md for both.
-
-**Alternative: Custom scaffold scripts (when you need more control):**
-
+Scaffold an Anchor program only (no frontend):
 ```bash
-bash scripts/scaffold-anchor.sh my-project   # Anchor project
-bash scripts/scaffold-native.sh my-project   # Native Rust program
-bash scripts/airdrop.sh                       # Get devnet SOL
-bash scripts/deploy.sh devnet                 # Deploy
+anchor init my-program
 ```
 
-## Choose Your Path
+Scaffold a native Rust program:
+```bash
+bash scripts/scaffold-native.sh my-program
+```
 
-| Path | When to use | Reference |
-|------|-------------|-----------|
+Get devnet SOL:
+```bash
+bash scripts/airdrop.sh
+```
+
+Deploy:
+```bash
+bash scripts/deploy.sh devnet
+```
+
+Full template catalog → [references/templates.md](references/templates.md)
+
+## Choose Your Stack
+
+### Client Library
+
+| Library | When to use |
+|---------|-------------|
+| **@solana/kit** (new, recommended) | All new projects. Modern, tree-shakeable, type-safe |
+| **@solana/web3.js** (legacy) | Existing projects, wider ecosystem examples |
+
+### Program Framework
+
+| Framework | When to use | Reference |
+|-----------|-------------|-----------|
 | **Anchor** | Most projects. Handles boilerplate, validation, serialization | [references/anchor.md](references/anchor.md) |
 | **Native Rust** | Max control, minimal dependencies, learning internals | [references/native-programs.md](references/native-programs.md) |
+
+### Frontend Template
+
+| Template | Command |
+|----------|---------|
+| **Next.js + Kit + Anchor** (recommended) | `npx create-solana-dapp@latest -t solana-foundation/templates/kit/nextjs-anchor` |
+| **React Vite + Kit + Anchor** | `npx create-solana-dapp@latest -t solana-foundation/templates/kit/react-vite-anchor` |
+| **Next.js + Kit** (no program) | `npx create-solana-dapp@latest -t solana-foundation/templates/kit/nextjs` |
+| **Mobile (Expo + Kit)** | `npx create-solana-dapp@latest -t solana-foundation/templates/kit-expo-minimal` |
+
+All templates → [references/templates.md](references/templates.md)
 
 ## Core Concepts
 
@@ -62,7 +82,7 @@ Everything on Solana is an account. Programs are stateless — they read/write t
 
 ```
 Account {
-  lamports: u64,        // Balance in lamports (1 SOL = 1_000_000_000 lamports)
+  lamports: u64,        // Balance (1 SOL = 1_000_000_000 lamports)
   data: Vec<u8>,        // Arbitrary data (program state)
   owner: Pubkey,        // Program that owns this account
   executable: bool,     // Is this a program?
@@ -73,15 +93,13 @@ Account {
 **Key rules:**
 - Only the owner program can modify `data` and debit `lamports`
 - Anyone can credit lamports to any account
-- Accounts must hold enough lamports to be rent-exempt (2 years rent minimum)
-- Rent-exempt minimum ≈ `data.len() * 6.96 lamports/byte + 890_880 base`
+- Accounts must be rent-exempt (≈ `data.len() * 6.96 + 890_880` lamports)
 
 ### Program Derived Addresses (PDAs)
 
 Deterministic addresses derived from seeds + program ID. No private key exists.
 
 ```rust
-// Derive a PDA
 let (pda, bump) = Pubkey::find_program_address(
     &[b"vault", user.key().as_ref()],
     &program_id,
@@ -91,8 +109,6 @@ let (pda, bump) = Pubkey::find_program_address(
 PDAs let programs sign for accounts via `invoke_signed`. Always store the bump seed.
 
 ### Cross-Program Invocations (CPIs)
-
-Programs calling other programs:
 
 ```rust
 // CPI to System Program (transfer SOL)
@@ -111,52 +127,41 @@ invoke_signed(
 
 ### Compute Budget
 
-- Default: 200,000 compute units (CU) per instruction
-- Max per tx: 1,400,000 CU
-- Request more: `ComputeBudgetInstruction::set_compute_unit_limit(400_000)`
+- Default: 200,000 CU per instruction, max 1,400,000 CU per tx
 - Priority fees: `ComputeBudgetInstruction::set_compute_unit_price(micro_lamports)`
 
 ### Transaction Constraints
 
-- Max transaction size: 1232 bytes
-- Max accounts per tx: 64 (with ALTs, up to 256)
-- Max instructions per tx: limited by size/compute
+- Max size: 1232 bytes (use Address Lookup Tables for more accounts)
+- Max accounts: 64 (up to 256 with ALTs)
 - Blockhash validity: ~60 seconds (~150 slots)
 
 ### Serialization
 
-Solana uses Borsh (Binary Object Representation Serializer for Hashing):
-```rust
-#[derive(BorshSerialize, BorshDeserialize)]
-pub struct MyData {
-    pub value: u64,
-    pub name: String,
-}
-```
-
-Anchor adds an 8-byte discriminator prefix to all accounts and instructions.
+Anchor uses Borsh + 8-byte discriminator prefix. Native programs use Borsh directly.
 
 ## Frontend Integration
 
-Full wallet-adapter setup with @solana/web3.js → [references/web3js.md](references/web3js.md)
+@solana/kit (new) and @solana/web3.js (legacy) patterns → [references/web3js.md](references/web3js.md)
 
-Quick example — send a transaction:
+Quick example — send SOL with Kit:
 ```typescript
-import { Connection, PublicKey, Transaction, SystemProgram } from '@solana/web3.js';
+import { createSolanaRpc, address, lamports } from '@solana/kit';
+import { getTransferSolInstruction } from '@solana-program/system';
 
-const connection = new Connection('https://api.devnet.solana.com');
-const tx = new Transaction().add(
-  SystemProgram.transfer({
-    fromPubkey: wallet.publicKey,
-    toPubkey: new PublicKey('...'),
-    lamports: 1_000_000_000, // 1 SOL
-  })
-);
-const sig = await sendTransaction(tx, connection);
-await connection.confirmTransaction(sig, 'confirmed');
+const rpc = createSolanaRpc('https://api.devnet.solana.com');
+const ix = getTransferSolInstruction({
+  source: signer,
+  destination: address('...'),
+  amount: lamports(1_000_000_000n), // 1 SOL
+});
 ```
 
-Starter template: [assets/frontend-starter/](assets/frontend-starter/)
+### Codama Client Generation (Modern Approach)
+
+The `kit/nextjs-anchor` template uses Codama to generate type-safe TypeScript clients from Anchor IDLs. After `anchor build`, Codama reads the IDL and generates instruction builders, account decoders, and PDA helpers.
+
+Details → [references/templates.md](references/templates.md) (Codama section)
 
 ## Token Development
 
@@ -173,7 +178,7 @@ Token-2022 extensions: transfer fees, non-transferable, confidential transfers, 
 
 ## NFT Development
 
-Metaplex, compressed NFTs, Core → [references/nfts.md](references/nfts.md)
+Metaplex Core, Token Metadata, compressed NFTs → [references/nfts.md](references/nfts.md)
 
 ## DeFi Patterns
 
@@ -189,21 +194,16 @@ Full deployment guide → [references/deployment.md](references/deployment.md)
 
 Quick deploy:
 ```bash
-# Configure for devnet
 solana config set --url devnet
 solana airdrop 2
-
-# Build and deploy (Anchor)
 anchor build
 anchor deploy
-
-# Get program ID
-solana address -k target/deploy/my_program-keypair.json
 ```
 
-Verify program:
+Or use the deploy script:
 ```bash
-bash scripts/verify-program.sh <PROGRAM_ID>
+bash scripts/deploy.sh devnet
+bash scripts/deploy.sh mainnet
 ```
 
 ## Common Errors & Fixes
@@ -212,31 +212,24 @@ Full error reference → [references/common-errors.md](references/common-errors.
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| `AccountNotInitialized` | Account doesn't exist yet | Initialize with `init` constraint or `create_account` |
-| `InsufficientFundsForRent` | Not enough lamports for rent | Calculate: `Rent::get()?.minimum_balance(data_len)` |
-| `ProgramFailedToComplete` | Exceeded compute budget | Add `ComputeBudgetInstruction::set_compute_unit_limit()` |
+| `AccountNotInitialized` | Account doesn't exist yet | Initialize with `init` or `create_account` |
+| `InsufficientFundsForRent` | Not enough lamports | Calculate `Rent::get()?.minimum_balance(data_len)` |
+| `ProgramFailedToComplete` | Exceeded compute budget | `ComputeBudgetInstruction::set_compute_unit_limit()` |
 | `ConstraintSeeds` | PDA seeds don't match | Verify seeds order and types match exactly |
-| `ConstraintHasOne` | `has_one` field mismatch | Account field must match the account name in struct |
+| `ConstraintHasOne` | `has_one` field mismatch | Account field must match account name in struct |
 | `BlockhashNotFound` | Transaction too old | Get fresh blockhash, retry within ~60s |
-| `TransactionTooLarge` | >1232 bytes | Use Address Lookup Tables or split into multiple txs |
-| `AccountAlreadyInUse` | Re-initializing existing account | Add `init_if_needed` or check if account exists first |
-| `0x1` (Anchor) | InsufficientFunds | Ensure payer has enough SOL |
-| `0x0` (Anchor) | Custom error at index 0 | Check your `#[error_code]` enum |
+| `TransactionTooLarge` | >1232 bytes | Use Address Lookup Tables or split txs |
+| `AccountAlreadyInUse` | Re-init existing account | Use `init_if_needed` or check existence first |
 
 ## Ecosystem
 
 Key protocols and APIs → [references/ecosystem.md](references/ecosystem.md)
 
-| Protocol | Use Case | Quick Link |
-|----------|----------|------------|
-| **Jupiter** | Swap aggregation, DCA, limit orders | `https://station.jup.ag/docs` |
-| **Helius** | RPC, DAS API, webhooks | `https://docs.helius.dev` |
-| **Jito** | Bundles, tips, MEV protection | `https://jito-labs.gitbook.io` |
-| **Pyth** | Oracle price feeds | `https://docs.pyth.network` |
-| **Metaplex** | NFTs, tokens, metadata | `https://developers.metaplex.com` |
-| **Squads** | Multisig | `https://docs.squads.so` |
-
-## Starter Templates
-
-- **Anchor program**: [assets/anchor-starter/](assets/anchor-starter/) — working program with init, PDA, events, errors, tests
-- **React frontend**: [assets/frontend-starter/](assets/frontend-starter/) — Vite + React + TypeScript + wallet-adapter + Tailwind
+| Protocol | Use Case |
+|----------|----------|
+| **Jupiter** | Swap aggregation, DCA, limit orders |
+| **Helius** | RPC, DAS API, webhooks |
+| **Jito** | Bundles, tips, MEV protection |
+| **Pyth** | Oracle price feeds |
+| **Metaplex** | NFTs, tokens, metadata |
+| **Squads** | Multisig |
